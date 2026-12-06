@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -37,7 +38,6 @@ fun OnboardingScreen(
         noInternet = false
         Log.d(TAG, "Onboarding -> mulai cek jaringan (attempt=${retryTrigger + 1})")
 
-        // Jeda loading beberapa detik agar logo & pengecekan jaringan terasa mulus
         delay(2000L)
 
         val connected = isNetworkAvailable(context)
@@ -64,12 +64,12 @@ fun OnboardingScreen(
             Image(
                 painter = painterResource(id = R.drawable.logo),
                 contentDescription = "App Logo",
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .size(230.dp)
-                    .offset(x = 10.dp, y = (-20).dp)
+                    .size(180.dp)
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             when {
                 isCheckingNetwork -> {
