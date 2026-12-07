@@ -1,6 +1,7 @@
 package ui.layout.home
 
 import android.util.Log
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -18,8 +19,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,6 +43,7 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Query
+import ui.layout.onboarding.isNetworkAvailable
 import ui.theme.InterFont
 
 private const val TAG = "PureTubeLog"
@@ -49,14 +56,26 @@ private fun maskApiKey(key: String): String {
 
 @Composable
 fun HomeScreen() {
+    val context = LocalContext.current
     var videoList by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isNetworkError by remember { mutableStateOf(false) }
+    var retryKey by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    fun loadHomeData() {
+        isLoading = true
+        isNetworkError = false
+
+        if (!isNetworkAvailable(context)) {
+            Log.e(TAG, "HomeScreen -> tidak ada koneksi jaringan, tampilkan Galat jaringan")
+            isNetworkError = true
+            isLoading = false
+            return
+        }
+
         val searchQuery = "lofi hip hop"
         val maskedKey = maskApiKey(BuildConfig.YOUTUBE_API_KEY)
-        Log.d(TAG, "HomeScreen LaunchedEffect -> mulai fetchVideos | query='$searchQuery' | apiKey=$maskedKey")
+        Log.d(TAG, "HomeScreen -> mulai fetchVideos | query='$searchQuery' | apiKey=$maskedKey")
 
         if (BuildConfig.YOUTUBE_API_KEY.isBlank()) {
             Log.e(TAG, "YOUTUBE_API_KEY kosong! Cek local.properties dan BuildConfig.")
@@ -66,18 +85,20 @@ fun HomeScreen() {
             query = searchQuery,
             onSuccess = { videos ->
                 Log.d(TAG, "fetchVideos SUKSES -> jumlah video valid: ${videos.size}")
-                videos.take(3).forEachIndexed { idx, item ->
-                    Log.d(TAG, "Sample[$idx] id=${item.id.videoId}, title='${item.snippet.title}'")
-                }
                 videoList = videos
+                isNetworkError = false
                 isLoading = false
             },
             onError = { error ->
                 Log.e(TAG, "fetchVideos GAGAL -> detail: $error")
-                errorMessage = error
+                isNetworkError = true
                 isLoading = false
             }
         )
+    }
+
+    LaunchedEffect(retryKey) {
+        loadHomeData()
     }
 
     Scaffold(
@@ -98,18 +119,18 @@ fun HomeScreen() {
                         color = Color.Red
                     )
                 }
-                errorMessage != null -> {
-                    Log.e(TAG, "UI State -> Error tampil di layar: $errorMessage")
-                    Text(
-                        text = "Gagal memuat data: $errorMessage",
-                        color = Color.Red,
-                        modifier = Modifier.align(Alignment.Center),
-                        fontFamily = InterFont
+                isNetworkError -> {
+                    Log.e(TAG, "UI State -> Galat jaringan")
+                    NetworkErrorState(
+                        onRetry = { retryKey++ }
                     )
                 }
                 else -> {
                     Log.d(TAG, "UI State -> Render LazyColumn dengan ${videoList.size} item")
-                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 92.dp)
+                    ) {
                         item { CategoryTabs() }
                         item { ShortsSection() }
                         items(videoList, key = { it.id.videoId ?: it.hashCode() }) { video ->
@@ -118,6 +139,87 @@ fun HomeScreen() {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun NetworkErrorState(
+    onRetry: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Canvas(
+            modifier = Modifier.size(120.dp)
+        ) {
+            // Antena kiri & kanan
+            drawLine(
+                color = Color(0xFF8A949E),
+                start = Offset(size.width * 0.34f, size.height * 0.52f),
+                end = Offset(size.width * 0.34f, size.height * 0.24f),
+                strokeWidth = 6.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = Color(0xFF8A949E),
+                start = Offset(size.width * 0.66f, size.height * 0.52f),
+                end = Offset(size.width * 0.66f, size.height * 0.24f),
+                strokeWidth = 6.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+
+            // Badan router
+            drawRoundRect(
+                color = Color(0xFF6E7781),
+                topLeft = Offset(size.width * 0.22f, size.height * 0.48f),
+                size = Size(size.width * 0.56f, size.height * 0.24f),
+                cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+            )
+
+            // Lampu indikator mati (redup)
+            val dotXs = listOf(0.32f, 0.44f, 0.50f, 0.56f, 0.62f)
+            dotXs.forEach { ratio ->
+                drawCircle(
+                    color = Color(0xFF9EA7B0).copy(alpha = 0.7f),
+                    radius = 2.5.dp.toPx(),
+                    center = Offset(size.width * ratio, size.height * 0.60f)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(
+            text = "Galat jaringan",
+            fontFamily = InterFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 18.sp,
+            color = Color.Black
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Button(
+            onClick = onRetry,
+            shape = RoundedCornerShape(8.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color.Red,
+                contentColor = Color.White
+            ),
+            contentPadding = PaddingValues(horizontal = 28.dp, vertical = 10.dp)
+        ) {
+            Text(
+                text = "Ulangi",
+                fontFamily = InterFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                color = Color.White
+            )
         }
     }
 }
@@ -394,5 +496,13 @@ data class ThumbnailInfo(
 fun PreviewHomeScreen() {
     MaterialTheme {
         HomeScreen()
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun PreviewNetworkErrorState() {
+    MaterialTheme {
+        NetworkErrorState(onRetry = {})
     }
 }

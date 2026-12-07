@@ -2,8 +2,6 @@ package ui.layout
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,27 +24,19 @@ fun AppRoot() {
             }
         )
     } else {
-        Scaffold(
-            containerColor = Color.White,
-            bottomBar = {
-                GlassyBottomNav(
-                    selectedIndex = selectedTab,
-                    onSelectItem = { newIndex -> selectedTab = newIndex }
-                )
+        Box(modifier = Modifier.fillMaxSize()) {
+            when (selectedTab) {
+                0 -> HomeScreen()
+                1 -> TabPlaceholder("Shorts")
+                2 -> TabPlaceholder("Langganan")
+                3 -> TabPlaceholder("Akun")
             }
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                when (selectedTab) {
-                    0 -> HomeScreen()
-                    1 -> TabPlaceholder("Shorts")
-                    2 -> TabPlaceholder("Langganan")
-                    3 -> TabPlaceholder("Akun")
-                }
-            }
+
+            GlassyBottomNav(
+                selectedIndex = selectedTab,
+                onSelectItem = { newIndex -> selectedTab = newIndex },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
     }
 }
