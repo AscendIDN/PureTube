@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,48 +58,106 @@ private fun maskApiKey(key: String): String {
 @Composable
 fun HomeScreen() {
     val context = LocalContext.current
+    val listState = rememberLazyListState()
+
     var videoList by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    var isLoadingMore by remember { mutableStateOf(false) }
     var isNetworkError by remember { mutableStateOf(false) }
+    var nextPageToken by remember { mutableStateOf<String?>(null) }
+    var hasReachedEnd by remember { mutableStateOf(false) }
     var retryKey by remember { mutableIntStateOf(0) }
 
-    fun loadHomeData() {
-        isLoading = true
-        isNetworkError = false
+    fun loadPage(isInitialLoad: Boolean) {
+        if (isLoadingMore) return
+        if (!isInitialLoad && (videoList.isEmpty() || hasReachedEnd)) return
+
+        if (isInitialLoad) {
+            isLoading = true
+            isNetworkError = false
+            nextPageToken = null
+            hasReachedEnd = false
+        } else {
+            isLoadingMore = true
+        }
 
         if (!isNetworkAvailable(context)) {
-            Log.e(TAG, "HomeScreen -> tidak ada koneksi jaringan, tampilkan Galat jaringan")
-            isNetworkError = true
+            Log.e(TAG, "HomeScreen -> tidak ada koneksi jaringan")
             isLoading = false
+            isLoadingMore = false
+            if (isInitialLoad || videoList.isEmpty()) {
+                isNetworkError = true
+            }
             return
         }
 
-        val searchQuery = "lofi hip hop"
+        val tokenToUse = nextPageToken
         val maskedKey = maskApiKey(BuildConfig.YOUTUBE_API_KEY)
-        Log.d(TAG, "HomeScreen -> mulai fetchVideos | query='$searchQuery' | apiKey=$maskedKey")
+
+        Log.d(
+            TAG,
+            "HomeScreen -> fetchPopularVideos | initial=$isInitialLoad | pageToken=$tokenToUse | apiKey=$maskedKey"
+        )
 
         if (BuildConfig.YOUTUBE_API_KEY.isBlank()) {
             Log.e(TAG, "YOUTUBE_API_KEY kosong! Cek local.properties dan BuildConfig.")
         }
 
-        fetchVideos(
-            query = searchQuery,
-            onSuccess = { videos ->
-                Log.d(TAG, "fetchVideos SUKSES -> jumlah video valid: ${videos.size}")
-                videoList = videos
+        fetchPopularVideos(
+            pageToken = tokenToUse,
+            onSuccess = { response ->
+                val incoming = response.items.filter { it.id.isNotBlank() }
+                val existingIds = videoList.map { it.id }.toSet()
+                val uniqueNewVideos = incoming.filter { it.id !in existingIds }
+
+                videoList = if (isInitialLoad) {
+                    incoming.distinctBy { it.id }
+                } else {
+                    videoList + uniqueNewVideos
+                }
+
+                nextPageToken = response.nextPageToken
+                hasReachedEnd = response.nextPageToken == null
+
                 isNetworkError = false
                 isLoading = false
+                isLoadingMore = false
+                Log.d(
+                    TAG,
+                    "fetchPopularVideos SUKSES -> totalList=${videoList.size} | nextToken=${response.nextPageToken}"
+                )
             },
             onError = { error ->
-                Log.e(TAG, "fetchVideos GAGAL -> detail: $error")
-                isNetworkError = true
+                Log.e(TAG, "fetchPopularVideos GAGAL -> detail: $error")
                 isLoading = false
+                isLoadingMore = false
+                if (isInitialLoad || videoList.isEmpty()) {
+                    isNetworkError = true
+                }
             }
         )
     }
 
     LaunchedEffect(retryKey) {
-        loadHomeData()
+        loadPage(isInitialLoad = true)
+    }
+
+    // Deteksi mendekati akhir LazyColumn untuk memuat halaman berikutnya
+    val shouldLoadMore by remember {
+        derivedStateOf {
+            val layoutInfo = listState.layoutInfo
+            val totalItems = layoutInfo.totalItemsCount
+            val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            !isLoading && !isLoadingMore && !isNetworkError && !hasReachedEnd &&
+                    videoList.isNotEmpty() && totalItems > 0 &&
+                    lastVisibleIndex >= totalItems - 3
+        }
+    }
+
+    LaunchedEffect(shouldLoadMore) {
+        if (shouldLoadMore) {
+            loadPage(isInitialLoad = false)
+        }
     }
 
     Scaffold(
@@ -128,13 +187,33 @@ fun HomeScreen() {
                 else -> {
                     Log.d(TAG, "UI State -> Render LazyColumn dengan ${videoList.size} item")
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 92.dp)
                     ) {
-                        item { CategoryTabs() }
-                        item { ShortsSection() }
-                        items(videoList, key = { it.id.videoId ?: it.hashCode() }) { video ->
+                        item(key = "category_tabs") { CategoryTabs() }
+                        item(key = "shorts_section") { ShortsSection() }
+                        items(
+                            items = videoList,
+                            key = { it.id }
+                        ) { video ->
                             RealVideoItem(video = video)
+                        }
+                        if (isLoadingMore) {
+                            item(key = "load_more_indicator") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 20.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(28.dp),
+                                        strokeWidth = 2.5.dp,
+                                        color = Color.Red
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -157,7 +236,6 @@ fun NetworkErrorState(
         Canvas(
             modifier = Modifier.size(120.dp)
         ) {
-            // Antena kiri & kanan
             drawLine(
                 color = Color(0xFF8A949E),
                 start = Offset(size.width * 0.34f, size.height * 0.52f),
@@ -172,16 +250,12 @@ fun NetworkErrorState(
                 strokeWidth = 6.dp.toPx(),
                 cap = StrokeCap.Round
             )
-
-            // Badan router
             drawRoundRect(
                 color = Color(0xFF6E7781),
                 topLeft = Offset(size.width * 0.22f, size.height * 0.48f),
                 size = Size(size.width * 0.56f, size.height * 0.24f),
                 cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
             )
-
-            // Lampu indikator mati (redup)
             val dotXs = listOf(0.32f, 0.44f, 0.50f, 0.56f, 0.62f)
             dotXs.forEach { ratio ->
                 drawCircle(
@@ -237,15 +311,17 @@ fun HomeTopBar() {
             painter = painterResource(id = R.drawable.logo),
             contentDescription = "Logo",
             contentScale = ContentScale.Fit,
-            modifier = Modifier.size(34.dp)
+            modifier = Modifier
+                .size(40.dp)
+                .offset(y = (-4).dp)
         )
 
         Box(
             modifier = Modifier
-                .weight(1f)
+                .weight(2f)
                 .padding(horizontal = 16.dp)
-                .height(40.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .height(36.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .background(Color(0xFFF2F2F2)),
             contentAlignment = Alignment.CenterStart
         ) {
@@ -253,13 +329,20 @@ fun HomeTopBar() {
                 modifier = Modifier.padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Search, contentDescription = "Search", tint = Color.Gray)
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = "Search",
+                    tint = Color.Gray,
+                    modifier = Modifier.offset(y = 1.5.dp)
+                )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Cari",
+                    text = "Search",
                     fontFamily = InterFont,
                     color = Color.Gray,
-                    fontSize = 14.sp
+                    fontSize = 14.sp,
+                    modifier = Modifier.offset(y = 1.dp)
+
                 )
             }
         }
@@ -366,7 +449,7 @@ fun RealVideoItem(video: VideoItem) {
                 .height(210.dp)
                 .background(Color.LightGray),
             onError = { state ->
-                Log.e(TAG, "Coil gagal load thumbnail untuk '${video.id.videoId}' | url=$thumbnailUrl | err=${state.result.throwable.message}")
+                Log.e(TAG, "Coil gagal load thumbnail untuk '${video.id}' | url=$thumbnailUrl | err=${state.result.throwable.message}")
             }
         )
 
@@ -404,22 +487,25 @@ fun RealVideoItem(video: VideoItem) {
 // BAGIAN API YOUTUBE & RETROFIT
 // ==========================================
 
-fun fetchVideos(query: String, onSuccess: (List<VideoItem>) -> Unit, onError: (String) -> Unit) {
+fun fetchPopularVideos(
+    regionCode: String = "ID",
+    pageToken: String? = null,
+    onSuccess: (YouTubeResponse) -> Unit,
+    onError: (String) -> Unit
+) {
     val apiKey = BuildConfig.YOUTUBE_API_KEY
-    Log.d(TAG, "Retrofit enqueue -> GET search?q=$query&key=${maskApiKey(apiKey)}")
+    Log.d(TAG, "Retrofit enqueue -> GET videos?chart=mostPopular&regionCode=$regionCode&pageToken=$pageToken&key=${maskApiKey(apiKey)}")
 
-    RetrofitInstance.api.searchVideos(
-        query = query,
+    RetrofitInstance.api.getPopularVideos(
+        regionCode = regionCode,
+        pageToken = pageToken,
         apiKey = apiKey
     ).enqueue(object : Callback<YouTubeResponse> {
         override fun onResponse(call: Call<YouTubeResponse>, response: Response<YouTubeResponse>) {
             Log.d(TAG, "Retrofit onResponse -> code=${response.code()} | message=${response.message()} | url=${call.request().url}")
 
-            if (response.isSuccessful) {
-                val rawItems = response.body()?.items.orEmpty()
-                val videos = rawItems.filter { it.id.videoId != null }
-                Log.d(TAG, "Response sukses -> rawItems=${rawItems.size}, validVideoId=${videos.size}")
-                onSuccess(videos)
+            if (response.isSuccessful && response.body() != null) {
+                onSuccess(response.body()!!)
             } else {
                 val errorBody = try {
                     response.errorBody()?.string()
@@ -454,27 +540,25 @@ object RetrofitInstance {
 }
 
 interface YouTubeApiService {
-    @GET("search")
-    fun searchVideos(
+    @GET("videos")
+    fun getPopularVideos(
         @Query("part") part: String = "snippet",
-        @Query("q") query: String,
-        @Query("type") type: String = "video",
+        @Query("chart") chart: String = "mostPopular",
+        @Query("regionCode") regionCode: String = "ID",
         @Query("maxResults") maxResults: Int = 20,
+        @Query("pageToken") pageToken: String? = null,
         @Query("key") apiKey: String
     ): Call<YouTubeResponse>
 }
 
 data class YouTubeResponse(
+    @SerializedName("nextPageToken") val nextPageToken: String? = null,
     @SerializedName("items") val items: List<VideoItem>
 )
 
 data class VideoItem(
-    @SerializedName("id") val id: VideoId,
+    @SerializedName("id") val id: String,
     @SerializedName("snippet") val snippet: Snippet
-)
-
-data class VideoId(
-    @SerializedName("videoId") val videoId: String?
 )
 
 data class Snippet(
