@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -12,7 +13,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.*
@@ -61,12 +61,27 @@ fun HomeScreen() {
     val listState = rememberLazyListState()
 
     var videoList by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
+    var shortsList by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var isLoadingMore by remember { mutableStateOf(false) }
     var isNetworkError by remember { mutableStateOf(false) }
     var nextPageToken by remember { mutableStateOf<String?>(null) }
     var hasReachedEnd by remember { mutableStateOf(false) }
     var retryKey by remember { mutableIntStateOf(0) }
+
+    fun loadShorts() {
+        if (!isNetworkAvailable(context)) return
+
+        fetchShortsVideos(
+            onSuccess = { items ->
+                shortsList = items.filter { it.id.isNotBlank() }.distinctBy { it.id }
+                Log.d(TAG, "fetchShortsVideos SUKSES -> jumlah=${shortsList.size}")
+            },
+            onError = { error ->
+                Log.e(TAG, "fetchShortsVideos GAGAL -> detail: $error")
+            }
+        )
+    }
 
     fun loadPage(isInitialLoad: Boolean) {
         if (isLoadingMore) return
@@ -77,6 +92,7 @@ fun HomeScreen() {
             isNetworkError = false
             nextPageToken = null
             hasReachedEnd = false
+            loadShorts()
         } else {
             isLoadingMore = true
         }
@@ -192,7 +208,7 @@ fun HomeScreen() {
                         contentPadding = PaddingValues(bottom = 92.dp)
                     ) {
                         item(key = "category_tabs") { CategoryTabs() }
-                        item(key = "shorts_section") { ShortsSection() }
+                        item(key = "shorts_section") { ShortsSection(shorts = shortsList) }
                         items(
                             items = videoList,
                             key = { it.id }
@@ -313,7 +329,6 @@ fun HomeTopBar() {
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .size(40.dp)
-                .offset(y = (-4).dp)
         )
 
         Box(
@@ -342,7 +357,6 @@ fun HomeTopBar() {
                     color = Color.Gray,
                     fontSize = 14.sp,
                     modifier = Modifier.offset(y = 1.dp)
-
                 )
             }
         }
@@ -360,38 +374,65 @@ fun HomeTopBar() {
 }
 
 @Composable
-fun CategoryTabs() {
-    val tabs = listOf("Langganan", "Semua", "Live/Siaran Langsung", "Gaming")
+fun CategoryTabs(
+    selectedTab: String = "All",
+    onTabSelected: (String) -> Unit = {}
+) {
+    val tabs = listOf("All", "Subscriptions", "Live", "Gaming", "Music")
     LazyRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp),
         contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         items(tabs) { tab ->
-            Text(
-                text = tab,
-                fontFamily = InterFont,
-                fontWeight = if (tab == "Semua") FontWeight.Bold else FontWeight.Normal,
-                color = if (tab == "Semua") Color.Black else Color.Gray,
-                fontSize = 15.sp
-            )
+            val isSelected = tab == selectedTab
+            Box(
+                modifier = Modifier
+                    .then(
+                        if (isSelected) {
+                            Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFFE5E5E5))
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .clickable { onTabSelected(tab) }
+                    .padding(
+                        horizontal = if (isSelected) 12.dp else 4.dp,
+                        vertical = 6.dp
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = tab,
+                    fontFamily = InterFont,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) Color.Black else Color.DarkGray,
+                    fontSize = 14.sp
+                )
+            }
         }
     }
 }
 
 @Composable
-fun ShortsSection() {
+fun ShortsSection(
+    shorts: List<VideoItem>,
+    onShortClick: (VideoItem) -> Unit = {}
+) {
     Column(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Default.PlayArrow,
+            Image(
+                painter = painterResource(id = R.drawable.youtube_shorts),
                 contentDescription = "Shorts",
-                tint = Color.Red,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -404,29 +445,73 @@ fun ShortsSection() {
             )
         }
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(3) {
-                Column(modifier = Modifier.width(140.dp)) {
-                    Box(
+        if (shorts.isEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(3) {
+                    Column(modifier = Modifier.width(140.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFEDEDED))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 8.dp)
+                                .fillMaxWidth(0.85f)
+                                .height(12.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color(0xFFEDEDED))
+                        )
+                    }
+                }
+            }
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(
+                    items = shorts,
+                    key = { it.id }
+                ) { shortVideo ->
+                    val thumbnailUrl = shortVideo.snippet.thumbnails.high.url
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(220.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.LightGray)
-                    )
-                    Text(
-                        text = "Placeholder Shorts Video",
-                        fontFamily = InterFont,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
-                        color = Color.Black,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
+                            .width(140.dp)
+                            .clickable { onShortClick(shortVideo) }
+                    ) {
+                        AsyncImage(
+                            model = thumbnailUrl,
+                            contentDescription = "Shorts ${shortVideo.snippet.title}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.LightGray),
+                            onError = { state ->
+                                Log.e(
+                                    TAG,
+                                    "Coil gagal load thumbnail Shorts '${shortVideo.id}' | url=$thumbnailUrl | err=${state.result.throwable.message}"
+                                )
+                            }
+                        )
+                        Text(
+                            text = shortVideo.snippet.title,
+                            fontFamily = InterFont,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                            color = Color.Black,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
                 }
             }
         }
@@ -461,12 +546,13 @@ fun RealVideoItem(video: VideoItem) {
                     .background(Color.DarkGray)
             )
             Spacer(modifier = Modifier.width(12.dp))
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     fontFamily = InterFont,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
+                    lineHeight = 18.sp,
                     color = Color.Black,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -475,17 +561,58 @@ fun RealVideoItem(video: VideoItem) {
                     text = channelTitle,
                     fontFamily = InterFont,
                     fontSize = 12.sp,
+                    lineHeight = 15.sp,
                     color = Color.Gray,
-                    modifier = Modifier.padding(top = 4.dp)
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 1.dp)
                 )
             }
         }
     }
 }
 
-// ==========================================
-// BAGIAN API YOUTUBE & RETROFIT
-// ==========================================
+fun fetchShortsVideos(
+    regionCode: String = "ID",
+    onSuccess: (List<VideoItem>) -> Unit,
+    onError: (String) -> Unit
+) {
+    val apiKey = BuildConfig.YOUTUBE_API_KEY
+    Log.d(TAG, "Retrofit enqueue -> GET search?q=%23shorts&type=video&regionCode=$regionCode&key=${maskApiKey(apiKey)}")
+
+    RetrofitInstance.api.searchShorts(
+        regionCode = regionCode,
+        apiKey = apiKey
+    ).enqueue(object : Callback<SearchResponse> {
+        override fun onResponse(call: Call<SearchResponse>, response: Response<SearchResponse>) {
+            Log.d(TAG, "Retrofit searchShorts onResponse -> code=${response.code()} | message=${response.message()}")
+
+            if (response.isSuccessful && response.body() != null) {
+                val mappedItems = response.body()!!.items.mapNotNull { item ->
+                    val videoId = item.id.videoId
+                    if (videoId.isNullOrBlank()) null
+                    else VideoItem(id = videoId, snippet = item.snippet)
+                }
+                onSuccess(mappedItems)
+            } else {
+                val errorBody = try {
+                    response.errorBody()?.string()
+                } catch (e: Exception) {
+                    "Gagal baca errorBody: ${e.message}"
+                }
+                val msg = "HTTP ${response.code()} (${response.message()}) | body=$errorBody"
+                Log.e(TAG, "Response error searchShorts dari YouTube API -> $msg")
+                onError(msg)
+            }
+        }
+
+        override fun onFailure(call: Call<SearchResponse>, t: Throwable) {
+            val msg = "${t::class.simpleName}: ${t.message ?: "Unknown network error"}"
+            Log.e(TAG, "Retrofit searchShorts onFailure -> url=${call.request().url} | $msg", t)
+            onError(msg)
+        }
+    })
+}
 
 fun fetchPopularVideos(
     regionCode: String = "ID",
@@ -549,7 +676,30 @@ interface YouTubeApiService {
         @Query("pageToken") pageToken: String? = null,
         @Query("key") apiKey: String
     ): Call<YouTubeResponse>
+
+    @GET("search")
+    fun searchShorts(
+        @Query("part") part: String = "snippet",
+        @Query("q") query: String = "#shorts",
+        @Query("type") type: String = "video",
+        @Query("regionCode") regionCode: String = "ID",
+        @Query("maxResults") maxResults: Int = 10,
+        @Query("key") apiKey: String
+    ): Call<SearchResponse>
 }
+
+data class SearchResponse(
+    @SerializedName("items") val items: List<SearchItem> = emptyList()
+)
+
+data class SearchItem(
+    @SerializedName("id") val id: SearchId,
+    @SerializedName("snippet") val snippet: Snippet
+)
+
+data class SearchId(
+    @SerializedName("videoId") val videoId: String? = null
+)
 
 data class YouTubeResponse(
     @SerializedName("nextPageToken") val nextPageToken: String? = null,
