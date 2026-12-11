@@ -7,15 +7,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import ui.layout.account.ProfileScreen
 import ui.layout.bottombar.GlassyBottomNav
 import ui.layout.home.HomeScreen
 import ui.layout.onboarding.OnboardingScreen
+import ui.login.LoginScreen
 import ui.theme.InterFont
 
 @Composable
 fun AppRoot() {
     var showOnboarding by remember { mutableStateOf(true) }
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Home, 1 = Shorts, 2 = Subscriptions, 3 = Akun
+    var isLoggedIn by remember { mutableStateOf(false) }
+    var openProfileFromHome by remember { mutableStateOf(false) }
 
     if (showOnboarding) {
         OnboardingScreen(
@@ -24,19 +28,53 @@ fun AppRoot() {
             }
         )
     } else {
+        val wantsProfile = openProfileFromHome || selectedTab == 3
+        val shouldShowLogin = wantsProfile && !isLoggedIn
+
         Box(modifier = Modifier.fillMaxSize()) {
-            when (selectedTab) {
-                0 -> HomeScreen()
-                1 -> TabPlaceholder("Shorts")
-                2 -> TabPlaceholder("Langganan")
-                3 -> TabPlaceholder("Akun")
+            when {
+                shouldShowLogin -> {
+                    LoginScreen(
+                        onLoginSuccess = { _ ->
+                            isLoggedIn = true
+                            selectedTab = 3
+                            openProfileFromHome = true
+                        }
+                    )
+                }
+
+                wantsProfile -> {
+                    ProfileScreen(
+                        isLoggedIn = true,
+                        onNavigateToSignUp = null
+                    )
+                }
+
+                selectedTab == 0 -> {
+                    HomeScreen(
+                        onProfileClick = {
+                            openProfileFromHome = true
+                            if (!isLoggedIn) {
+                                selectedTab = 3
+                            }
+                        }
+                    )
+                }
+
+                selectedTab == 1 -> TabPlaceholder("Shorts")
+                selectedTab == 2 -> TabPlaceholder("Langganan")
             }
 
-            GlassyBottomNav(
-                selectedIndex = selectedTab,
-                onSelectItem = { newIndex -> selectedTab = newIndex },
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
+            if (!shouldShowLogin) {
+                GlassyBottomNav(
+                    selectedIndex = if (wantsProfile) 3 else selectedTab,
+                    onSelectItem = { newIndex ->
+                        selectedTab = newIndex
+                        openProfileFromHome = (newIndex == 3)
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
         }
     }
 }

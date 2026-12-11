@@ -56,10 +56,13 @@ private fun maskApiKey(key: String): String {
 }
 
 @Composable
-fun HomeScreen() {
+fun HomeScreen(
+    onProfileClick: () -> Unit = {}
+) {
     val context = LocalContext.current
     val listState = rememberLazyListState()
 
+    var selectedTab by remember { mutableStateOf("All") }
     var videoList by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
     var shortsList by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -178,7 +181,11 @@ fun HomeScreen() {
 
     Scaffold(
         containerColor = Color.White,
-        topBar = { HomeTopBar() }
+        topBar = {
+            HomeTopBar(
+                onProfileClick = onProfileClick
+            )
+        }
     ) { paddingValues ->
         Box(
             modifier = Modifier
@@ -207,7 +214,12 @@ fun HomeScreen() {
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 92.dp)
                     ) {
-                        item(key = "category_tabs") { CategoryTabs() }
+                        item(key = "category_tabs") {
+                            CategoryTabs(
+                                selectedTab = selectedTab,
+                                onTabSelected = { selectedTab = it }
+                            )
+                        }
                         item(key = "shorts_section") { ShortsSection(shorts = shortsList) }
                         items(
                             items = videoList,
@@ -315,7 +327,9 @@ fun NetworkErrorState(
 }
 
 @Composable
-fun HomeTopBar() {
+fun HomeTopBar(
+    onProfileClick: () -> Unit = {}
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -361,13 +375,21 @@ fun HomeTopBar() {
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(Icons.Outlined.Notifications, contentDescription = "Notif", tint = Color.Black)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Notifications,
+                contentDescription = "Notif",
+                tint = Color.Black
+            )
             Box(
                 modifier = Modifier
                     .size(24.dp)
                     .clip(CircleShape)
                     .background(Color.Gray)
+                    .clickable(onClick = onProfileClick)
             )
         }
     }
@@ -461,7 +483,7 @@ fun ShortsSection(
                         )
                         Box(
                             modifier = Modifier
-                                .padding(top = 8.dp)
+                                .padding(top = 4.dp)
                                 .fillMaxWidth(0.85f)
                                 .height(12.dp)
                                 .clip(RoundedCornerShape(4.dp))
@@ -480,6 +502,11 @@ fun ShortsSection(
                     key = { it.id }
                 ) { shortVideo ->
                     val thumbnailUrl = shortVideo.snippet.thumbnails.high.url
+                    val rawTitle = shortVideo.snippet.title.replace(Regex("\\s+"), " ").trim()
+                    val hashIndex = rawTitle.indexOf('#')
+                    val mainTitle = if (hashIndex > 0) rawTitle.substring(0, hashIndex).trim() else rawTitle
+                    val hashtags = if (hashIndex >= 0) rawTitle.substring(hashIndex).trim() else ""
+
                     Column(
                         modifier = Modifier
                             .width(140.dp)
@@ -487,7 +514,7 @@ fun ShortsSection(
                     ) {
                         AsyncImage(
                             model = thumbnailUrl,
-                            contentDescription = "Shorts ${shortVideo.snippet.title}",
+                            contentDescription = "Shorts $rawTitle",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -501,16 +528,32 @@ fun ShortsSection(
                                 )
                             }
                         )
-                        Text(
-                            text = shortVideo.snippet.title,
-                            fontFamily = InterFont,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp,
-                            color = Color.Black,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
+                        if (mainTitle.isNotEmpty()) {
+                            Text(
+                                text = mainTitle,
+                                fontFamily = InterFont,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 12.sp,
+                                lineHeight = 14.sp,
+                                color = Color.Black,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                        if (hashtags.isNotEmpty()) {
+                            Text(
+                                text = hashtags,
+                                fontFamily = InterFont,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
+                                color = Color.DarkGray,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 1.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -571,6 +614,10 @@ fun RealVideoItem(video: VideoItem) {
         }
     }
 }
+
+// ==========================================
+// BAGIAN API YOUTUBE & RETROFIT
+// ==========================================
 
 fun fetchShortsVideos(
     regionCode: String = "ID",

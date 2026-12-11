@@ -47,7 +47,7 @@ fun OnboardingScreen(
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .size(190.dp)
-                .offset(x = 6.dp, y = (-20).dp)
+                .offset(x = 10.dp, y = (-20).dp)
         )
     }
 }
