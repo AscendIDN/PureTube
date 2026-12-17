@@ -4,16 +4,14 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,8 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
@@ -39,81 +35,63 @@ fun GlassyBottomNav(
     onSelectItem: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val pillShape = RoundedCornerShape(32.dp)
-
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
+            .background(Color(0xFFFFFFFF))
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center
     ) {
-        Surface(
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = Color(0xFFE5E5E5)
+        )
+
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp),
-            shape = pillShape,
-            color = Color.White.copy(alpha = 0.96f),
-            tonalElevation = 0.dp,
-            shadowElevation = 8.dp
+                .height(56.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFFFFFFFF),
-                                Color(0xFFF6F6F6)
-                            )
-                        )
-                    )
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFFEAEAEA),
-                                Color(0xFFDADADA)
-                            )
-                        ),
-                        shape = pillShape
-                    )
-                    .padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                val navItems = listOf(
-                    NavItemData(
-                        icon = NavIcon.Vector(
-                            selected = Icons.Filled.Home,
-                            unselected = Icons.Outlined.Home
-                        ),
-                        label = "Home"
+            val navItems = listOf(
+                NavItemData(
+                    icon = NavIcon.Vector(
+                        selected = Icons.Rounded.Home,
+                        unselected = Icons.Outlined.Home
                     ),
-                    NavItemData(
-                        icon = NavIcon.Drawable(R.drawable.youtube_shorts),
-                        label = "Shorts"
+                    label = "Home"
+                ),
+                NavItemData(
+                    icon = NavIcon.Drawable(
+                        selected = R.drawable.youtube_shorts,
+                        unselected = R.drawable.youtube_shorts
                     ),
-                    NavItemData(
-                        icon = NavIcon.Drawable(R.drawable.video_playlist),
-                        label = "Subscriptions"
+                    label = "Shorts"
+                ),
+                NavItemData(
+                    icon = NavIcon.Drawable(
+                        selected = R.drawable.subscription,
+                        unselected = R.drawable.subscription
                     ),
-                    NavItemData(
-                        icon = NavIcon.Drawable(R.drawable.video_library),
-                        label = "Local"
-                    )
+                    label = "Subscriptions"
+                ),
+                NavItemData(
+                    icon = NavIcon.Drawable(
+                        selected = R.drawable.folder,
+                        unselected = R.drawable.folder
+                    ),
+                    label = "Local"
                 )
+            )
 
-                navItems.forEachIndexed { index, item ->
-                    val isSelected = selectedIndex == index
-                    BottomNavItem(
-                        icon = item.icon,
-                        label = item.label,
-                        isSelected = isSelected,
-                        onClick = { onSelectItem(index) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+            navItems.forEachIndexed { index, item ->
+                BottomNavItem(
+                    item = item,
+                    isSelected = selectedIndex == index,
+                    onClick = { onSelectItem(index) },
+                    modifier = Modifier.widthIn(min = 68.dp, max = 92.dp)
+                )
             }
         }
     }
@@ -126,7 +104,8 @@ sealed interface NavIcon {
     ) : NavIcon
 
     data class Drawable(
-        @DrawableRes val resId: Int
+        @DrawableRes val selected: Int,
+        @DrawableRes val unselected: Int
     ) : NavIcon
 }
 
@@ -137,80 +116,63 @@ data class NavItemData(
 
 @Composable
 fun BottomNavItem(
-    icon: NavIcon,
-    label: String,
+    item: NavItemData,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val activePillShape = RoundedCornerShape(24.dp)
-    val indicatorColor by animateColorAsState(
-        targetValue = if (isSelected) Color(0xFFE9E9E9) else Color.Transparent,
-        animationSpec = tween(durationMillis = 180),
-        label = "indicatorBg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) Color(0xFFD6D6D6) else Color.Transparent,
-        animationSpec = tween(durationMillis = 180),
-        label = "indicatorBorder"
-    )
     val contentColor by animateColorAsState(
-        targetValue = if (isSelected) Color.Black else Color(0xFF5A5A5A),
-        animationSpec = tween(durationMillis = 180),
-        label = "contentTint"
+        targetValue = if (isSelected) Color(0xFF000000) else Color(0xFF7A7A7A),
+        animationSpec = tween(durationMillis = 160),
+        label = "activeBlackIdleGrayTint"
     )
 
-    Box(
-        contentAlignment = Alignment.Center,
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
         modifier = modifier
-            .height(52.dp)
-            .padding(horizontal = 2.dp)
-            .clip(activePillShape)
-            .background(indicatorColor)
-            .border(width = 1.dp, color = borderColor, shape = activePillShape)
+            .fillMaxHeight()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick
             )
+            .padding(horizontal = 4.dp)
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        ) {
-            when (icon) {
-                is NavIcon.Vector -> {
-                    Icon(
-                        imageVector = if (isSelected) icon.selected else icon.unselected,
-                        contentDescription = label,
-                        tint = contentColor,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                is NavIcon.Drawable -> {
-                    Icon(
-                        painter = painterResource(id = icon.resId),
-                        contentDescription = label,
-                        tint = Color.Unspecified,
-                        modifier = Modifier
-                            .size(22.dp)
-                            .alpha(if (isSelected) 1f else 0.65f)
-                    )
-                }
+        when (val icon = item.icon) {
+            is NavIcon.Vector -> {
+                Icon(
+                    imageVector = if (isSelected) icon.selected else icon.unselected,
+                    contentDescription = item.label,
+                    tint = contentColor,
+                    modifier = Modifier.size(23.dp)
+                )
             }
-            Spacer(modifier = Modifier.height(1.dp))
-            Text(
-                text = label,
-                fontFamily = InterFont,
-                fontSize = 10.sp,
-                lineHeight = 11.sp,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                color = contentColor
-            )
+
+            is NavIcon.Drawable -> {
+                Icon(
+                    painter = painterResource(id = if (isSelected) icon.selected else icon.unselected),
+                    contentDescription = item.label,
+                    tint = contentColor,
+                    modifier = Modifier
+                        .size(23.dp)
+                        .alpha(if (isSelected) 1f else 0.85f)
+                )
+            }
         }
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        Text(
+            text = item.label,
+            fontFamily = InterFont,
+            fontSize = 10.sp,
+            lineHeight = 11.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+            color = contentColor
+        )
     }
 }

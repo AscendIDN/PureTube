@@ -323,7 +323,7 @@ fun LoginScreen(
                 .height(54.dp)
         ) {
             Text(
-                text = "Continue with Account",
+                text = "Continue with Google",
                 fontFamily = InterFont,
                 fontWeight = FontWeight.Medium,
                 fontSize = 14.sp,
@@ -356,7 +356,7 @@ fun LoginScreen(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Continue with Phone",
+                    text = "Continue with Apple",
                     fontFamily = InterFont,
                     fontWeight = FontWeight.Medium,
                     fontSize = 14.sp,
@@ -366,21 +366,6 @@ fun LoginScreen(
         }
 
         Spacer(modifier = Modifier.height(22.dp))
-
-        Text(
-            text = buildAnnotatedString {
-                withStyle(SpanStyle(color = TextSecondaryLight, fontWeight = FontWeight.Normal)) {
-                    append("Don't have an account? ")
-                }
-                withStyle(SpanStyle(color = TextPrimaryLight, fontWeight = FontWeight.Bold)) {
-                    append("Sign up")
-                }
-            },
-            fontFamily = InterFont,
-            fontSize = 13.sp,
-            modifier = Modifier.clickable(onClick = onSwitchToSignUpClick)
-        )
-
         Spacer(modifier = Modifier.height(12.dp))
     }
 }
